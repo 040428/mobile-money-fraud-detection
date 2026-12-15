@@ -1,0 +1,10 @@
+@"
+data/raw/
+data/processed/
+models/
+.venv/
+__pycache__/
+*.pkl
+*.joblib
+*.ipynb_checkpoints/
+"@ | Set-Content .gitignore
