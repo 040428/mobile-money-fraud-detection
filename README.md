@@ -122,7 +122,7 @@ PaySim CSV (493 MB, 6.36M rows)
 
 ```powershell
 # 1. Clone the repository
-git clone https://github.com/<<< ADJUST: your-username >>>/mobile-money-fraud-detection.git
+git clone https://github.com/040428/mobile-money-fraud-detection.git
 cd mobile-money-fraud-detection
 
 # 2. Create and activate the venv
