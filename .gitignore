@@ -8,3 +8,4 @@ __pycache__/
 *.joblib
 *.ipynb_checkpoints/
 "@ | Set-Content .gitignoresql/*.db
+sql/*.db
