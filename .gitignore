@@ -7,4 +7,4 @@ __pycache__/
 *.pkl
 *.joblib
 *.ipynb_checkpoints/
-"@ | Set-Content .gitignore
+"@ | Set-Content .gitignoresql/*.db
