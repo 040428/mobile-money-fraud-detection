@@ -22,6 +22,21 @@ ROOT = Path(__file__).resolve().parent.parent
 DB_PATH    = ROOT / "sql" / "transactions.db"
 MODEL_PATH = ROOT / "models" / "fraud_model.joblib"
 
+def ensure_artifacts():
+    """Build DB and model if they don't exist (for Streamlit Cloud / fresh clone)."""
+    import sys
+    sys.path.insert(0, str(ROOT))  # make `src` importable
+    if not DB_PATH.exists():
+        st.info("First launch: building SQLite database (~2–3 min)...")
+        from src.load_to_sqlite import main as build_db
+        build_db()
+    if not MODEL_PATH.exists():
+        st.info("First launch: training model (~1–2 min)...")
+        from src.train_and_save import main as train_and_save
+        train_and_save()
+
+ensure_artifacts()
+
 # --- Helpers ---
 @st.cache_data
 def run_query(sql: str):
@@ -36,7 +51,7 @@ def load_model():
 st.sidebar.title("🛡️ Fraud Detection")
 page = st.sidebar.radio(
     "Page",
-    ["Overview", "Analytics", "Model Performance", "Fraud Predict"],
+    ["Overview", "Analytics", "Model Performance", "Fraud Predict", "Batch Scoring"],
 )
 
 # =====================================================================
@@ -230,3 +245,63 @@ elif page == "Fraud Predict":
         **Reminder**: a risk score is a model estimate, not proof of fraud.
         Consequential action (blocking, account freeze) should be preceded by human review.
         """)
+
+# =====================================================================
+# PAGE 5 — BATCH SCORING
+# =====================================================================
+elif page == "Batch Scoring":
+    st.title("Batch Scoring — Upload Transaction Data")
+    st.markdown("""
+    Upload a CSV with the PaySim schema (11 columns:
+    `step`, `type`, `amount`, `nameOrig`, `oldbalanceOrg`, `newbalanceOrig`,
+    `nameDest`, `oldbalanceDest`, `newbalanceDest`, `isFraud`, `isFlaggedFraud`)
+    and get a fraud probability per row.
+
+    This tool scores data that matches the **PaySim schema**. If your data
+    has different columns or a different fraud pattern, the model's results
+    are not meaningful — retrain on your own data for that case.
+    """)
+
+    from src.predict_batch import validate_schema, predict_batch
+
+    uploaded = st.file_uploader("Upload transaction CSV", type=["csv"])
+    if uploaded is None:
+        st.info("Waiting for a CSV upload...")
+        st.stop()
+
+    try:
+        df_in = pd.read_csv(uploaded)
+    except Exception as e:
+        st.error(f"Could not parse CSV: {e}")
+        st.stop()
+
+    st.write(f"Loaded **{len(df_in):,}** rows, **{df_in.shape[1]}** columns")
+    st.dataframe(df_in.head(3), use_container_width=True)
+
+    missing = validate_schema(df_in)
+    if missing:
+        st.error(f"Missing required columns: {missing}")
+        st.stop()
+
+    if st.button("Score all rows", type="primary"):
+        with st.spinner("Scoring — this may take a minute for large files..."):
+            result = predict_batch(df_in)
+        n = len(result)
+        flagged = int(result["fraud_decision"].sum())
+        st.success(
+            f"Scored **{n:,}** rows — **{flagged:,}** flagged as fraud "
+            f"({flagged / n * 100:.2f}%)"
+        )
+
+        st.subheader("Scored rows (first 50)")
+        display_cols = ["fraud_probability", "fraud_decision"]
+        st.dataframe(result[display_cols].head(50), use_container_width=True)
+
+        st.subheader("Download")
+        csv_out = result.to_csv(index=False).encode("utf-8")
+        st.download_button(
+            "Download full results as CSV",
+            csv_out,
+            "fraud_scored.csv",
+            "text/csv",
+        )
